@@ -50,6 +50,7 @@ test("offers provider presets in a dropdown and shows the manual field only for 
   assert.deepEqual(dropdown.options, ["exa", "antigravity", "custom"]);
   assert.equal(dropdown.default, "custom");
   assert.equal(dropdown.optionsFrom?.auto, true);
+  assert.deepEqual(dropdown.optionsFrom.dependsOn, ["baseUrl"], "the browser does not include the stored key in auto-load form values");
   assert.equal(dropdown.optionsFrom.refreshLabel, "Refresh models / combos");
   assert.deepEqual(schema.find((field) => field.key === "model").visibleWhen, { key: "providerPreset", equals: "custom" });
 });

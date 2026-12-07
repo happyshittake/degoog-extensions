@@ -34,7 +34,8 @@ export default class NinerouterSearch {
       optionLabels: ["Exa", "Antigravity", "Custom"],
       default: "custom",
       optionsFrom: {
-        dependsOn: ["baseUrl", "apiKey"],
+        // Saved keys are omitted from browser form values and merged server-side.
+        dependsOn: ["baseUrl"],
         auto: true,
         refreshLabel: "Refresh models / combos",
       },
