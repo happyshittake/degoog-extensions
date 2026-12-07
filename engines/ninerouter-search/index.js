@@ -4,6 +4,7 @@ export const site = "https://github.com/decolua/9router";
 
 const TIME_RANGES = new Set(["hour", "day", "week", "month", "year"]);
 const DEFAULT_MAX_RESULTS = 10;
+const PROVIDER_PRESETS = ["exa", "antigravity"];
 const text = (value) => typeof value === "string" ? value.trim() : "";
 
 function searchEndpoint(baseUrl) {
@@ -25,17 +26,33 @@ export default class NinerouterSearch {
   settingsSchema = [
     { key: "baseUrl", label: "9Router URL", type: "text", required: true, placeholder: "https://router.example.com" },
     { key: "apiKey", label: "9Router API key", type: "password", secret: true, required: true, description: "Use a 9Router key restricted to the selected search model or combo." },
-    { key: "model", label: "Search model or combo", type: "text", default: "exa", description: "Use the search provider slug (e.g. exa) or a search combo name from 9Router." },
+    {
+      key: "providerPreset",
+      label: "Search model or combo",
+      type: "select",
+      options: [...PROVIDER_PRESETS, "custom"],
+      optionLabels: ["Exa", "Antigravity", "Custom"],
+      default: "custom",
+    },
+    {
+      key: "model",
+      label: "Custom provider slug or combo name",
+      type: "text",
+      default: "exa",
+      visibleWhen: { key: "providerPreset", equals: "custom" },
+      description: "Enter a search provider slug or combo name that your 9Router API key is allowed to use.",
+    },
     { key: "maxResults", label: "Max results", type: "number", default: String(DEFAULT_MAX_RESULTS), description: "First page only. The selected provider may enforce a lower limit." },
   ];
 
   configure(settings) {
+    const preset = text(settings.providerPreset);
     const maxResults = text(settings.maxResults);
     const count = maxResults ? Number(maxResults) : DEFAULT_MAX_RESULTS;
     this.config = {
       endpoint: searchEndpoint(text(settings.baseUrl)),
       apiKey: text(settings.apiKey),
-      model: text(settings.model) || "exa",
+      model: PROVIDER_PRESETS.includes(preset) ? preset : text(settings.model) || "exa",
       maxResults: Number.isFinite(count) ? Math.min(50, Math.max(1, Math.trunc(count))) : DEFAULT_MAX_RESULTS,
     };
   }

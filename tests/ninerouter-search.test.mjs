@@ -43,6 +43,27 @@ test("invalid settings clear previous credentials instead of leaving a partially
   assert.deepEqual(await engine.executeSearch("Jakarta"), []);
 });
 
+test("offers provider presets in a dropdown and shows the manual field only for Custom", () => {
+  const schema = new NinerouterSearch().settingsSchema;
+  const dropdown = schema.find((field) => field.key === "providerPreset");
+  assert.equal(dropdown?.type, "select");
+  assert.deepEqual(dropdown.options, ["exa", "antigravity", "custom"]);
+  assert.equal(dropdown.default, "custom");
+  assert.deepEqual(schema.find((field) => field.key === "model").visibleWhen, { key: "providerPreset", equals: "custom" });
+});
+
+test("selecting a preset routes to it without overwriting the custom model", async () => {
+  for (const [providerPreset, expected] of [["antigravity", "antigravity"], ["exa", "exa"], ["custom", "my-search-combo"], [undefined, "my-search-combo"]]) {
+    let actual;
+    stub(async (_url, init) => {
+      actual = JSON.parse(init.body).model;
+      return Response.json({ results: [] });
+    });
+    await configured({ providerPreset, model: "my-search-combo" }).executeSearch("Jakarta");
+    assert.equal(actual, expected);
+  }
+});
+
 test("forwards news mode, locale and supported relative time range", async () => {
   const signal = new AbortController().signal;
   const engine = configured({ baseUrl: "https://router.example.test", maxResults: "500" });
