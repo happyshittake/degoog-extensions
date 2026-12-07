@@ -33,6 +33,11 @@ export default class NinerouterSearch {
       options: [...PROVIDER_PRESETS, "custom"],
       optionLabels: ["Exa", "Antigravity", "Custom"],
       default: "custom",
+      optionsFrom: {
+        dependsOn: ["baseUrl", "apiKey"],
+        auto: true,
+        refreshLabel: "Refresh models / combos",
+      },
     },
     {
       key: "model",
@@ -52,9 +57,55 @@ export default class NinerouterSearch {
     this.config = {
       endpoint: searchEndpoint(text(settings.baseUrl)),
       apiKey: text(settings.apiKey),
-      model: PROVIDER_PRESETS.includes(preset) ? preset : text(settings.model) || "exa",
+      model: preset && preset !== "custom" ? preset : text(settings.model) || "exa",
       maxResults: Number.isFinite(count) ? Math.min(50, Math.max(1, Math.trunc(count))) : DEFAULT_MAX_RESULTS,
     };
+  }
+
+  async getFieldOptions(key, settings, signal) {
+    if (key !== "providerPreset") return { options: [] };
+    // 9Router can omit chat-backed search providers (e.g. Antigravity).
+    const entries = new Map([["exa", "Exa"], ["antigravity", "Antigravity"]]);
+    const selected = text(settings.providerPreset);
+    if (selected && selected !== "custom" && !entries.has(selected)) entries.set(selected, selected);
+    const choices = (notice) => ({
+      options: [...entries, ["custom", "Custom"]].map(([value, label]) => ({ value, label })),
+      ...(notice ? { notice } : {}),
+    });
+
+    const endpoint = searchEndpoint(text(settings.baseUrl));
+    const apiKey = text(settings.apiKey);
+    if (!endpoint || !apiKey || apiKey === "__SET__") return choices("Enter a valid HTTPS 9Router URL and API key to load live options.");
+    // Degoog merges the saved secret into the form values, even for an unsaved URL.
+    if (this.config?.apiKey === apiKey && this.config.endpoint?.origin !== endpoint.origin) {
+      return choices("Enter a new API key before loading options from a different 9Router host.");
+    }
+    endpoint.pathname = endpoint.pathname.replace(/\/search$/, "/models/web");
+    try {
+      const timeout = AbortSignal.timeout(8000);
+      const response = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        redirect: "error",
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+      if (!response.ok) return choices(`9Router returned HTTP ${response.status}; showing fallback options.`);
+      const { data } = await response.json();
+      if (!Array.isArray(data)) return choices("Invalid 9Router model list; showing fallback options.");
+      let found = false;
+      for (const item of data) {
+        if (item?.kind !== "webSearch") continue;
+        const id = text(item.id);
+        const combo = item.owned_by === "combo";
+        const value = combo ? id : id.replace(/\/search$/, "");
+        if (!value || value === "custom") continue;
+        found = true;
+        if (!entries.has(value)) entries.set(value, combo ? `${value} (combo)` : value);
+        if (entries.size >= 96) break;
+      }
+      return choices(found ? undefined : "No search targets listed for this API key; showing fallback options.");
+    } catch {
+      return choices("Could not load the 9Router model list; showing fallback options.");
+    }
   }
 
   async executeSearch(query, page = 1, timeFilter, context) {

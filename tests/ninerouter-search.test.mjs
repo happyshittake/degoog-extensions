@@ -49,6 +49,8 @@ test("offers provider presets in a dropdown and shows the manual field only for 
   assert.equal(dropdown?.type, "select");
   assert.deepEqual(dropdown.options, ["exa", "antigravity", "custom"]);
   assert.equal(dropdown.default, "custom");
+  assert.equal(dropdown.optionsFrom?.auto, true);
+  assert.equal(dropdown.optionsFrom.refreshLabel, "Refresh models / combos");
   assert.deepEqual(schema.find((field) => field.key === "model").visibleWhen, { key: "providerPreset", equals: "custom" });
 });
 
@@ -62,6 +64,45 @@ test("selecting a preset routes to it without overwriting the custom model", asy
     await configured({ providerPreset, model: "my-search-combo" }).executeSearch("Jakarta");
     assert.equal(actual, expected);
   }
+});
+
+test("loads live search targets, keeping combo IDs intact and ignoring non-search entries", async () => {
+  const engine = configured();
+  stub(async (url, init) => {
+    assert.equal(String(url), "https://router.example.test/v1/models/web");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer test-key");
+    assert.equal(init.redirect, "error");
+    return Response.json({ data: [
+      { kind: "webSearch", owned_by: "brave", id: "brave/search" },
+      { kind: "webSearch", owned_by: "combo", id: "my-combo/search" },
+      { kind: "webFetch", id: "crawler/fetch" },
+    ] });
+  });
+  const result = await engine.getFieldOptions("providerPreset", { baseUrl: "https://router.example.test/v1", apiKey: "test-key", providerPreset: "old-combo" });
+  assert.deepEqual(result.options.map((o) => o.value), ["exa", "antigravity", "old-combo", "brave", "my-combo/search", "custom"]);
+  assert.equal(result.value, undefined);
+  let sent;
+  stub(async (_url, init) => { sent = JSON.parse(init.body).model; return Response.json({ results: [] }); });
+  await configured({ providerPreset: "my-combo/search" }).executeSearch("Jakarta");
+  assert.equal(sent, "my-combo/search");
+});
+
+test("refresh does not send a saved bearer key to a changed origin", async () => {
+  const engine = configured();
+  let called = false;
+  stub(async () => { called = true; return Response.json({ data: [] }); });
+  const result = await engine.getFieldOptions("providerPreset", { baseUrl: "https://other.example.test", apiKey: "test-key" });
+  assert.equal(called, false, "saved key must not be sent to a different origin");
+  assert.match(result.notice, /different 9Router host/);
+  assert.deepEqual(result.options.map((o) => o.value), ["exa", "antigravity", "custom"]);
+});
+
+test("keeps the dropdown usable when discovery fails without leaking details", async () => {
+  stub(async () => new Response("secret upstream detail", { status: 403 }));
+  const result = await configured().getFieldOptions("providerPreset", { baseUrl: "https://router.example.test", apiKey: "test-key" });
+  assert.match(result.notice, /403/);
+  assert.doesNotMatch(result.notice, /secret/);
+  assert.deepEqual(result.options.map((o) => o.value), ["exa", "antigravity", "custom"]);
 });
 
 test("forwards news mode, locale and supported relative time range", async () => {
